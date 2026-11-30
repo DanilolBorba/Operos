@@ -146,7 +146,26 @@ O Operos é um projeto voltando a educar empresas sobre a importância de coleta
         - **Então** o sistema deverá mostrar zero reproduções
             - **E** exibir zero visualizações para usuários logados e não logados
             - **E** não apresentar erros no painel administrativo
-
+            - 
+8. **HU08** - Como **usuário**, gostaria de utilizar um chatbot para esclarecer dúvidas frequentes sobre a plataforma e os serviços de IoT, a fim de obter informações de maneira rápida e facilitar a utilização do sistema.
+    - **Descrição:** O sistema deve disponibilizar um chatbot que permita aos usuários enviar perguntas e receber respostas automáticas sobre dúvidas frequentes relacionadas à plataforma, suas funcionalidades e serviços de IoT. O chatbot deve fornecer respostas claras e objetivas, auxiliando os usuários na obtenção de informações sem a necessidade de entrar em contato diretamente com um funcionário.
+    - **Caso I:** Usuário consegue esclarecer uma dúvida com sucesso
+        - **Dado que** o usuário está acessando a plataforma e o chatbot está disponível
+        - **Quando** enviar uma pergunta relacionada às funcionalidades da plataforma ou aos serviços de IoT
+        - **Então** o sistema deverá processar a pergunta enviada
+            - **E** apresentar uma resposta relacionada à dúvida do usuário
+            - **E** permitir que o usuário continue enviando perguntas pelo chatbot
+    - **Caso II:** Chatbot não consegue responder à dúvida
+        - **Dado que** o usuário está acessando a plataforma e o chatbot está disponível
+        - **Quando** enviar uma pergunta que não esteja relacionada ao conteúdo conhecido pelo chatbot ou que ele não consiga responder
+        - **Então** o sistema deverá informar que não conseguiu compreender ou responder à pergunta
+            - **E** orientar o usuário a reformular sua dúvida
+            - **E** sugerir que procure um funcionário caso a dúvida persista
+    - **Caso III:** Usuário envia uma mensagem vazia
+        - **Dado que** o usuário está com o chatbot aberto
+        - **Quando** tentar enviar uma mensagem sem nenhum conteúdo
+        - **Então** o sistema não deverá processar a mensagem
+            - **E** solicitar que o usuário digite uma pergunta válida
 
 ---
 ## Histórias Escolhidas
