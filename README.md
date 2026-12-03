@@ -6,7 +6,7 @@
 O Operos é um projeto voltando a educar empresas sobre a importância de coletar dados operacionais por meio de IoT para melhorar a gestão e a tomada de decisão.
 
 **Nosso site: https://operos-a7kn.onrender.com**
-
+**Demonstração site: https://youtu.be/gpISEAeMZEA**
 ## Índice
 
 + [Entrega 01](https://github.com/DanilolBorba/Operos#entrega-01)
