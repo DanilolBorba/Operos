@@ -8,15 +8,19 @@
         const menu = document.querySelector("[data-menu]");
 
         if (menuToggle && menu) {
-            menuToggle.addEventListener("click", function () {
-                const aberto = menu.classList.toggle("is-open");
+            const definirMenu = function (aberto) {
+                menu.classList.toggle("is-open", aberto);
                 menuToggle.setAttribute("aria-expanded", String(aberto));
+                menuToggle.setAttribute("aria-label", aberto ? "Fechar menu" : "Abrir menu");
+            };
+
+            menuToggle.addEventListener("click", function () {
+                definirMenu(!menu.classList.contains("is-open"));
             });
 
             menu.querySelectorAll("a").forEach(function (link) {
                 link.addEventListener("click", function () {
-                    menu.classList.remove("is-open");
-                    menuToggle.setAttribute("aria-expanded", "false");
+                    definirMenu(false);
                 });
             });
         }
@@ -291,7 +295,15 @@ function criarMensagem(texto, papel) {
         sugestoes.hidden = true;
     }
 
+    let timerFechamento = null;
+
+    function painelAberto() {
+        return !painel.hidden && !painel.classList.contains("is-closing");
+    }
+
     function abrirPainel() {
+        clearTimeout(timerFechamento);
+        painel.classList.remove("is-closing");
         painel.hidden = false;
         painel.setAttribute("aria-hidden", "false");
 
@@ -305,8 +317,20 @@ function criarMensagem(texto, papel) {
     }
 
     function fecharPainel() {
-        painel.hidden = true;
+        if (!painelAberto()) return;
+
+        // roda a animação de saída e só depois esconde o painel
+        painel.classList.add("is-closing");
         painel.setAttribute("aria-hidden", "true");
+
+        const reduzirMovimento = window.matchMedia(
+            "(prefers-reduced-motion: reduce)"
+        ).matches;
+
+        timerFechamento = setTimeout(function () {
+            painel.hidden = true;
+            painel.classList.remove("is-closing");
+        }, reduzirMovimento ? 0 : 200);
 
         toggle.setAttribute("aria-expanded", "false");
 
@@ -441,7 +465,7 @@ function criarMensagem(texto, papel) {
     }
 
     toggle.addEventListener("click", function () {
-        if (painel.hidden) {
+        if (!painelAberto()) {
             abrirPainel();
         } else {
             fecharPainel();
@@ -485,7 +509,7 @@ function criarMensagem(texto, papel) {
     );
 
     document.addEventListener("keydown", function (evento) {
-        if (evento.key === "Escape" && !painel.hidden) {
+        if (evento.key === "Escape" && painelAberto()) {
             fecharPainel();
         }
     });
