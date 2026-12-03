@@ -5,17 +5,15 @@ from . import views
 
 app_name = 'perguntas'
 urlpatterns = [
-    # ex: /forum/
     path("", views.MainView.as_view(), name="index"),
-    # ex: /forum/5/
-    path("<int:pergunta_id>/", views.PerguntaView.as_view(), name="detalhe"),
-    # ex: /forum/5/voto/
-    path("<int:resposta_id>/voto/", views.VotoView.as_view(), name="voto"),
-    # ex: /forum/inserir/
-    path("inserir/", views.InserirPerguntaView.as_view(), name="inserir_pergunta"),
-    # ex: /forum/5/resposta/
-    path("<int:pergunta_id>/resposta/",
+
+    # central técnica (consultas e respostas)
+    path("central-tecnica/", views.ComunidadeView.as_view(), name="comunidade"),
+    path("central-tecnica/nova/", views.InserirPerguntaView.as_view(), name="inserir_pergunta"),
+    path("central-tecnica/<int:pergunta_id>/", views.PerguntaView.as_view(), name="detalhe"),
+    path("central-tecnica/<int:pergunta_id>/responder/",
          views.InserirRespostaView.as_view(), name="inserir_resposta"),
+    path("central-tecnica/resposta/<int:resposta_id>/avaliar/", views.VotoView.as_view(), name="voto"),
     path('quem-somos/', views.QuemSomosView.as_view(), name='quem_somos'),
     path('home/', views.MainView.as_view(), name='home'),
 

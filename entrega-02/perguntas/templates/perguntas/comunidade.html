@@ -1,0 +1,164 @@
+{% extends "perguntas/base.html" %}
+
+{% block title %}Central Técnica | Operos{% endblock %}
+{% block body_class %}site-page community-page{% endblock %}
+{% block main_class %}community-main{% endblock %}
+
+{% block content %}
+
+<section class="about-hero community-hero" id="topo">
+    <div class="about-hero-watermark" aria-hidden="true">OPEROS</div>
+
+    <div class="about-hero-content">
+        <span class="about-eyebrow">CENTRAL TÉCNICA OPEROS</span>
+        <h1>Consultas técnicas sobre operações com IoT</h1>
+        <p>
+            Registre uma consulta sobre sua operação e receba orientações de
+            especialistas e de profissionais do setor. As consultas respondidas
+            compõem uma base de referência por segmento.
+        </p>
+
+        <div class="community-hero-actions">
+            <a class="about-home-link community-cta" href="{% url 'perguntas:inserir_pergunta' %}" data-page-transition>
+                <i data-lucide="plus"></i>
+                Registrar consulta
+            </a>
+        </div>
+
+        <dl class="community-stats">
+            <div>
+                <dt>Consultas</dt>
+                <dd>{{ total_perguntas }}</dd>
+            </div>
+            <div>
+                <dt>Respostas técnicas</dt>
+                <dd>{{ total_respostas }}</dd>
+            </div>
+            <div>
+                <dt>Segmentos atendidos</dt>
+                <dd>{{ segmentos|length }}</dd>
+            </div>
+        </dl>
+    </div>
+</section>
+
+<section class="community-section">
+
+    <div class="community-channels">
+        <article class="community-channel">
+            <span class="community-channel-icon"><i data-lucide="bot"></i></span>
+            <div>
+                <h2>Atendimento imediato</h2>
+                <p>
+                    O Assistente Operos esclarece conceitos de IoT, sensores
+                    e as soluções do nosso catálogo em tempo real.
+                </p>
+            </div>
+            <button class="community-ghost-button" type="button" data-open-chat>
+                Abrir assistente
+            </button>
+        </article>
+
+        <article class="community-channel community-channel-highlight">
+            <span class="community-channel-icon"><i data-lucide="clipboard-check"></i></span>
+            <div>
+                <h2>Análise de caso específico</h2>
+                <p>
+                    Situações particulares da sua operação são avaliadas por
+                    especialistas Operos e por profissionais do mesmo segmento.
+                </p>
+            </div>
+            <a class="community-ghost-button" href="{% url 'perguntas:inserir_pergunta' %}" data-page-transition>
+                Registrar consulta
+            </a>
+        </article>
+    </div>
+
+    <form class="community-toolbar" method="get" action="{% url 'perguntas:comunidade' %}" role="search">
+        {% if segmento_ativo %}<input type="hidden" name="segmento" value="{{ segmento_ativo }}">{% endif %}
+        {% if sem_resposta %}<input type="hidden" name="filtro" value="sem-resposta">{% endif %}
+
+        <label class="visually-hidden" for="community-search">Pesquisar consultas</label>
+        <div class="community-search">
+            <i data-lucide="search"></i>
+            <input
+                id="community-search"
+                type="search"
+                name="q"
+                value="{{ busca }}"
+                placeholder="Pesquisar por equipamento, sensor ou ocorrência"
+            >
+        </div>
+        <button class="button-primary community-search-button" type="submit">Pesquisar</button>
+    </form>
+
+    <nav class="community-filters" aria-label="Filtrar por segmento">
+        <a class="community-chip {% if not segmento_ativo and not sem_resposta %}is-active{% endif %}"
+           href="{% url 'perguntas:comunidade' %}{% if busca %}?q={{ busca|urlencode }}{% endif %}">
+            Todos os segmentos
+        </a>
+
+        {% for seg in segmentos %}
+            <a class="community-chip {% if seg.valor == segmento_ativo %}is-active{% endif %}"
+               href="?segmento={{ seg.valor }}{% if busca %}&q={{ busca|urlencode }}{% endif %}{% if sem_resposta %}&filtro=sem-resposta{% endif %}">
+                <i data-lucide="{{ seg.icone }}"></i>
+                {{ seg.nome }}
+            </a>
+        {% endfor %}
+
+        <a class="community-chip community-chip-outline {% if sem_resposta %}is-active{% endif %}"
+           href="?{% if not sem_resposta %}filtro=sem-resposta&{% endif %}{% if segmento_ativo %}segmento={{ segmento_ativo }}&{% endif %}{% if busca %}q={{ busca|urlencode }}{% endif %}">
+            <i data-lucide="clock"></i>
+            Pendentes
+        </a>
+    </nav>
+
+    <div class="community-list">
+        {% for pergunta in perguntas %}
+            <a class="community-card" href="{% url 'perguntas:detalhe' pergunta.id %}">
+                <div class="community-card-top">
+                    <span class="community-tag">
+                        <i data-lucide="{{ pergunta.segmento_info.icone }}"></i>
+                        {{ pergunta.segmento_info.nome }}
+                    </span>
+
+                    {% if pergunta.num_respostas == 0 %}
+                        <span class="community-status community-status-open">Em análise</span>
+                    {% else %}
+                        <span class="community-status community-status-done">Respondida</span>
+                    {% endif %}
+                </div>
+
+                <h3>{{ pergunta.titulo }}</h3>
+                <p>{{ pergunta.detalhe|truncatewords:32 }}</p>
+
+                <div class="community-card-meta">
+                    <span><i data-lucide="user-round"></i>{{ pergunta.autor_nome }}{% if pergunta.autor_empresa %} · {{ pergunta.autor_empresa }}{% endif %}</span>
+                    <span><i data-lucide="calendar"></i>{{ pergunta.data_criacao|date:"d/m/Y" }}</span>
+                    <span><i data-lucide="message-square"></i>{{ pergunta.num_respostas }} resposta{{ pergunta.num_respostas|pluralize }} técnica{{ pergunta.num_respostas|pluralize }}</span>
+                    {% if pergunta.total_util %}
+                        <span><i data-lucide="thumbs-up"></i>{{ pergunta.total_util }} avaliaç{{ pergunta.total_util|pluralize:"ão,ões" }} de relevância</span>
+                    {% endif %}
+                </div>
+            </a>
+        {% empty %}
+            <div class="community-empty">
+                <span class="community-channel-icon"><i data-lucide="file-search"></i></span>
+                {% if busca or segmento_ativo or sem_resposta %}
+                    <h3>Nenhuma consulta encontrada</h3>
+                    <p>Não há consultas para os filtros selecionados. Ajuste a pesquisa ou registre uma nova consulta.</p>
+                    <a class="button-primary" href="{% url 'perguntas:comunidade' %}">Limpar filtros</a>
+                {% else %}
+                    <h3>Nenhuma consulta registrada</h3>
+                    <p>As consultas técnicas registradas na Central serão exibidas aqui.</p>
+                    <a class="button-primary" href="{% url 'perguntas:inserir_pergunta' %}" data-page-transition>Registrar consulta</a>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+
+</section>
+
+{% include "perguntas/_rodape.html" %}
+
+{% endblock %}

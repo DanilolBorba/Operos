@@ -4,6 +4,8 @@
         if (window.__operosInicializado) return;
         window.__operosInicializado = true;
 
+        iniciarDiagnostico();
+
         const menuToggle = document.querySelector("[data-menu-toggle]");
         const menu = document.querySelector("[data-menu]");
 
@@ -56,6 +58,8 @@
             "(prefers-reduced-motion: reduce)"
         ).matches;
 
+        iniciarTransicaoDePagina(prefereMovimentoReduzido);
+
         if (prefereMovimentoReduzido) return;
 
         const seletores = [
@@ -71,7 +75,16 @@
             ".about-visual",
             ".team-member",
             ".team-card",
-            ".team-section-heading"
+            ".team-section-heading",
+            ".community-channel",
+            ".community-card",
+            ".community-toolbar",
+            ".community-filters",
+            ".community-empty",
+            ".community-panel",
+            ".community-answers-heading",
+            ".community-answer",
+            ".community-back"
         ];
 
         const elementos = document.querySelectorAll(seletores.join(","));
@@ -113,6 +126,126 @@
 
         elementos.forEach(function (elemento) {
             observador.observe(elemento);
+        });
+    }
+
+    // questionário do Diagnóstico IoT em etapas (sem JS, todas as perguntas aparecem juntas)
+    function iniciarDiagnostico() {
+        const form = document.querySelector("[data-diagnostico]");
+        if (!form) return;
+
+        const etapas = Array.from(form.querySelectorAll("[data-diag-step]"));
+        const anterior = form.querySelector("[data-diag-prev]");
+        const proxima = form.querySelector("[data-diag-next]");
+        const enviar = form.querySelector("[data-diag-submit]");
+        const atual = form.querySelector("[data-diag-atual]");
+        const titulo = form.querySelector("[data-diag-titulo]");
+        const barra = form.querySelector("[data-diag-barra]");
+
+        // começa na primeira etapa com erro vindo do servidor
+        let indice = Math.max(0, etapas.findIndex(function (etapa) {
+            return etapa.classList.contains("has-error");
+        }));
+
+        form.classList.add("is-wizard");
+
+        function respondida(etapa) {
+            return etapa.querySelector("input:checked") !== null;
+        }
+
+        function mostrar(novoIndice, direcao) {
+            indice = novoIndice;
+
+            etapas.forEach(function (etapa, i) {
+                const ativa = i === indice;
+                etapa.hidden = !ativa;
+                etapa.classList.toggle("is-active", ativa);
+                etapa.classList.toggle("from-back", ativa && direcao === "voltar");
+            });
+
+            const ultima = indice === etapas.length - 1;
+            anterior.hidden = indice === 0;
+            proxima.hidden = ultima;
+            enviar.hidden = !ultima;
+
+            atual.textContent = indice + 1;
+            titulo.textContent = etapas[indice].querySelector("legend").textContent.replace(/^\s*\d+\s*/, "").trim();
+            barra.style.width = ((indice + 1) / etapas.length) * 100 + "%";
+        }
+
+        function validar(etapa) {
+            const ok = respondida(etapa);
+            const erro = etapa.querySelector("[data-diag-erro]");
+            etapa.classList.toggle("has-error", !ok);
+            if (erro) erro.hidden = ok;
+            return ok;
+        }
+
+        proxima.addEventListener("click", function () {
+            if (!validar(etapas[indice])) return;
+            mostrar(indice + 1, "avancar");
+            form.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+
+        anterior.addEventListener("click", function () {
+            mostrar(indice - 1, "voltar");
+        });
+
+        etapas.forEach(function (etapa) {
+            etapa.addEventListener("change", function () {
+                if (respondida(etapa)) validar(etapa);
+            });
+        });
+
+        form.addEventListener("submit", function (evento) {
+            const pendente = etapas.findIndex(function (etapa) {
+                return !respondida(etapa);
+            });
+
+            if (pendente !== -1) {
+                evento.preventDefault();
+                mostrar(pendente, "voltar");
+                validar(etapas[pendente]);
+            }
+        });
+
+        mostrar(indice, "avancar");
+    }
+
+    // fade de saída (body.page-leaving) em links e formulários com data-page-transition
+    function iniciarTransicaoDePagina(semAnimacao) {
+        const DURACAO = 280;
+
+        document.querySelectorAll("a[data-page-transition]").forEach(function (link) {
+            link.addEventListener("click", function (evento) {
+                if (
+                    semAnimacao ||
+                    evento.defaultPrevented ||
+                    evento.button !== 0 ||
+                    evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey ||
+                    link.target === "_blank"
+                ) return;
+
+                evento.preventDefault();
+                document.body.classList.add("page-leaving");
+
+                setTimeout(function () {
+                    window.location.href = link.href;
+                }, DURACAO);
+            });
+        });
+
+        document.querySelectorAll("form[data-page-transition]").forEach(function (form) {
+            form.addEventListener("submit", function (evento) {
+                if (semAnimacao || evento.defaultPrevented) return;
+                // o envio segue normalmente; a página some enquanto o servidor responde
+                document.body.classList.add("page-leaving");
+            });
+        });
+
+        // ao voltar pelo botão "voltar" o navegador pode restaurar a página já apagada
+        window.addEventListener("pageshow", function (evento) {
+            if (evento.persisted) document.body.classList.remove("page-leaving");
         });
     }
 
@@ -473,6 +606,13 @@ function criarMensagem(texto, papel) {
     });
 
     fechar.addEventListener("click", fecharPainel);
+
+    // botões fora do chat (ex.: páginas da Comunidade) que abrem o assistente
+    document.querySelectorAll("[data-open-chat]").forEach(function (botao) {
+        botao.addEventListener("click", function () {
+            if (!painelAberto()) abrirPainel();
+        });
+    });
 
     limpar.addEventListener("click", function () {
         historico = [];

@@ -1,0 +1,95 @@
+{% extends "perguntas/base.html" %}
+
+{% block title %}Diagnóstico IoT | Operos{% endblock %}
+{% block body_class %}site-page diagnostic-page{% endblock %}
+{% block main_class %}diagnostic-main{% endblock %}
+
+{% block content %}
+
+<section class="diag-wrap" id="topo">
+
+    <header class="diag-intro">
+        <span class="about-eyebrow">DIAGNÓSTICO IoT</span>
+        <h1>Identifique a solução mais adequada para sua operação</h1>
+        <p>
+            Responda a {{ perguntas|length }} perguntas sobre o contexto da sua empresa.
+            A análise considera o que precisa ser monitorado, o ambiente, os objetivos
+            e a maturidade atual, e indica as soluções Operos com maior aderência.
+        </p>
+        <ul class="diag-intro-meta">
+            <li><i data-lucide="list-checks"></i>{{ perguntas|length }} etapas</li>
+            <li><i data-lucide="clock"></i>Cerca de 2 minutos</li>
+            <li><i data-lucide="file-chart-column"></i>Resultado imediato</li>
+        </ul>
+    </header>
+
+    <form class="diag-card" method="post" novalidate data-diagnostico>
+        {% csrf_token %}
+
+        {% if tem_erros %}
+            <p class="diag-alert" role="alert">Algumas perguntas não foram respondidas. Verifique as etapas indicadas.</p>
+        {% endif %}
+
+        <div class="diag-progress" aria-hidden="true">
+            <div class="diag-progress-label">
+                <span>Etapa <strong data-diag-atual>1</strong> de {{ perguntas|length }}</span>
+                <span data-diag-titulo></span>
+            </div>
+            <div class="diag-progress-track"><span data-diag-barra></span></div>
+        </div>
+
+        {% for pergunta in perguntas %}
+            <fieldset class="diag-step {% if pergunta.erro %}has-error{% endif %}" data-diag-step data-diag-tipo="{{ pergunta.tipo }}">
+                <legend>
+                    <span class="diag-step-number">{{ forloop.counter|stringformat:"02d" }}</span>
+                    {{ pergunta.titulo }}
+                </legend>
+                <p class="diag-help">{{ pergunta.ajuda }}</p>
+
+                <div class="diag-options {% if pergunta.opcoes|length <= 4 %}diag-options-compact{% endif %}">
+                    {% for valor, rotulo, icone in pergunta.opcoes %}
+                        <label class="diag-option">
+                            <input
+                                type="{% if pergunta.tipo == 'multipla' %}checkbox{% else %}radio{% endif %}"
+                                name="{{ pergunta.chave }}"
+                                value="{{ valor }}"
+                                {% if valor in pergunta.selecionados %}checked{% endif %}
+                            >
+                            <span class="diag-option-box">
+                                <i data-lucide="{{ icone }}"></i>
+                                <span>{{ rotulo }}</span>
+                            </span>
+                        </label>
+                    {% endfor %}
+                </div>
+
+                <p class="diag-error" data-diag-erro {% if not pergunta.erro %}hidden{% endif %}>
+                    {{ pergunta.erro|default:"Selecione uma opção para continuar." }}
+                </p>
+
+                {% if forloop.last %}
+                    <div class="diag-notes">
+                        <label for="observacoes">Observações adicionais <small>(opcional)</small></label>
+                        <textarea id="observacoes" name="observacoes" rows="3" maxlength="1000"
+                                  placeholder="Informe particularidades da operação, como número de unidades, restrições técnicas ou prazos.">{{ observacoes }}</textarea>
+                    </div>
+                {% endif %}
+            </fieldset>
+        {% endfor %}
+
+        <div class="diag-nav">
+            <button class="diag-button-secondary" type="button" data-diag-prev>
+                <i data-lucide="arrow-left"></i> Voltar
+            </button>
+            <button class="diag-button-primary" type="button" data-diag-next>
+                Continuar <i data-lucide="arrow-right"></i>
+            </button>
+            <button class="diag-button-primary" type="submit" data-diag-submit>
+                Ver resultado <i data-lucide="sparkles"></i>
+            </button>
+        </div>
+    </form>
+
+</section>
+
+{% endblock %}

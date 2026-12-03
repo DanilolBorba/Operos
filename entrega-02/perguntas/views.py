@@ -1,4 +1,5 @@
-from django.shortcuts import render
+from django.shortcuts import render, get_object_or_404
+from django.db.models import Count, Sum, Q, F
 import re
 from django.http import HttpResponse, Http404, JsonResponse
 from .models import Pergunta, Resposta
@@ -6,6 +7,8 @@ from .models import Pergunta, Resposta
 from django.core.validators import validate_email
 
 from django.views import View
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.urls import reverse_lazy
 
 from django.utils import timezone
 from django.shortcuts import redirect
@@ -15,7 +18,7 @@ from django.shortcuts import render, redirect
 from django.contrib.auth import login, authenticate
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
-from .models import UsuarioPersonalizado, ESTADO_ESCOLHA, CARGO_ESCOLHA, AREA_ATUACAO_ESCOLHA
+from .models import UsuarioPersonalizado, ESTADO_ESCOLHA, CARGO_ESCOLHA, AREA_ATUACAO_ESCOLHA, SEGMENTOS_COMUNIDADE
 from app_operos.views import SOLUCOES_IOT
 
 from django.views.decorators.http import require_POST
@@ -73,88 +76,223 @@ class MainView(View):
         return render(request, 'perguntas/index.html', contexto)
 
 
+# ==========================================
+# CENTRAL TÉCNICA (consultas e respostas)
+# ==========================================
+
+class LoginCentralMixin(LoginRequiredMixin):
+    login_url = reverse_lazy('perguntas:login')
+
+def _segmentos_comunidade():
+    return [
+        {'valor': valor, **info}
+        for valor, info in SEGMENTOS_COMUNIDADE.items()
+    ]
+
+
+def _anexar_autores(itens):
+    """Adiciona nome de exibição e empresa de quem publicou cada item."""
+    usernames = {item.usuario for item in itens}
+    usuarios = {
+        u.username: u
+        for u in UsuarioPersonalizado.objects.filter(username__in=usernames)
+    }
+
+    for item in itens:
+        usuario = usuarios.get(item.usuario)
+        if usuario:
+            item.autor_nome = usuario.nome_exibicao or usuario.username
+            item.autor_empresa = usuario.empresa or ''
+        else:
+            item.autor_nome = 'Usuário não identificado'
+            item.autor_empresa = ''
+
+    return itens
+
+
+class ComunidadeView(View):
+    def get(self, request):
+        busca = (request.GET.get('q') or '').strip()
+        segmento = (request.GET.get('segmento') or '').strip()
+        sem_resposta = request.GET.get('filtro') == 'sem-resposta'
+
+        perguntas = Pergunta.objects.annotate(
+            num_respostas=Count('resposta', distinct=True),
+            total_util=Sum('resposta__votos'),
+        ).order_by('-data_criacao')
+
+        if segmento in SEGMENTOS_COMUNIDADE:
+            perguntas = perguntas.filter(segmento=segmento)
+        else:
+            segmento = ''
+
+        if busca:
+            perguntas = perguntas.filter(
+                Q(titulo__icontains=busca)
+                | Q(detalhe__icontains=busca)
+                | Q(tentativa__icontains=busca)
+            )
+
+        if sem_resposta:
+            perguntas = perguntas.filter(num_respostas=0)
+
+        perguntas = _anexar_autores(list(perguntas))
+
+        contexto = {
+            'perguntas': perguntas,
+            'segmentos': _segmentos_comunidade(),
+            'segmento_ativo': segmento,
+            'busca': busca,
+            'sem_resposta': sem_resposta,
+            'total_perguntas': Pergunta.objects.count(),
+            'total_respostas': Resposta.objects.count(),
+        }
+        return render(request, 'perguntas/comunidade.html', contexto)
+
+
+def _contexto_detalhe(request, pergunta, **extra):
+    respostas = _anexar_autores(
+        list(pergunta.resposta_set.order_by('-votos', 'data_criacao'))
+    )
+    _anexar_autores([pergunta])
+    equipe = set(
+        UsuarioPersonalizado.objects.filter(is_staff=True)
+        .values_list('username', flat=True)
+    )
+    solucoes = SOLUCOES_IOT.get(pergunta.segmento) or SOLUCOES_IOT.get('geral', [])
+
+    contexto = {
+        'pergunta': pergunta,
+        'respostas': respostas,
+        'equipe': equipe,
+        'respostas_uteis': request.session.get('respostas_uteis', []),
+        'solucoes': solucoes[:3],
+    }
+    contexto.update(extra)
+    return contexto
+
+
 class PerguntaView(View):
     def get(self, request, pergunta_id):
-        try:
-            pergunta = Pergunta.objects.get(pk=pergunta_id)
-        except Pergunta.DoesNotExist:
-            raise Http404("Pergunta inexistente")
-        contexto = {'pergunta' : pergunta}
-        return render(request, 'perguntas/detalhe.html', contexto)
-
-class VotoView(View):
-    def get(self, request, resposta_id):
-        try:
-            resposta = Resposta.objects.get(pk=resposta_id)
-        except Resposta.DoesNotExist:
-            raise Http404("Resposta inexistente")
-        return HttpResponse(str(resposta) + "; votos: " + str(resposta.votos))
-
-    def post(self, request, resposta_id):
-        try:
-            resposta = Resposta.objects.get(pk=resposta_id)
-        except Resposta.DoesNotExist:
-            raise Http404("Resposta inexistente")
-        resposta.votos += 1
-        resposta.save()
-        return redirect(reverse('perguntas:detalhe', args=[resposta.pergunta.id]))
-
-class InserirPerguntaView(View):
-    def get(self, request):
-        lista_ultimas_questoes = Pergunta.objects.order_by("-data_criacao")
-        contexto = {'perguntas': lista_ultimas_questoes}
-
+        pergunta = get_object_or_404(Pergunta, pk=pergunta_id)
         return render(
             request,
-            'perguntas/inserir_pergunta.html',
-            contexto
+            'perguntas/detalhe.html',
+            _contexto_detalhe(request, pergunta)
         )
 
+
+class VotoView(LoginCentralMixin, View):
+    """Avalia uma resposta como relevante (uma vez por sessão)."""
+
+    def get(self, request, resposta_id):
+        resposta = get_object_or_404(Resposta, pk=resposta_id)
+        return redirect(reverse('perguntas:detalhe', args=[resposta.pergunta.id]))
+
+    def post(self, request, resposta_id):
+        resposta = get_object_or_404(Resposta, pk=resposta_id)
+        uteis = request.session.get('respostas_uteis', [])
+
+        if resposta.id not in uteis:
+            Resposta.objects.filter(pk=resposta.id).update(votos=F('votos') + 1)
+            uteis.append(resposta.id)
+            request.session['respostas_uteis'] = uteis
+
+        destino = reverse('perguntas:detalhe', args=[resposta.pergunta.id])
+        return redirect(f'{destino}#resposta-{resposta.id}')
+
+
+class InserirPerguntaView(LoginCentralMixin, View):
+    def _render(self, request, dados=None, erros=None):
+        if dados is None:
+            area = getattr(request.user, 'area_atuacao', '') or ''
+            dados = {
+                'titulo': '',
+                'detalhe': '',
+                'tentativa': '',
+                'segmento': area if area in SEGMENTOS_COMUNIDADE else '',
+            }
+
+        contexto = {
+            'dados': dados,
+            'erros': erros or {},
+            'segmentos': _segmentos_comunidade(),
+        }
+        return render(request, 'perguntas/inserir_pergunta.html', contexto)
+
+    def get(self, request):
+        return self._render(request)
+
     def post(self, request):
-        if request.user.is_authenticated:
-            usuario = request.user.username
-        else:
-            usuario = 'anônimo'
-        titulo = request.POST.get('titulo')
-        detalhe = request.POST.get('detalhe')
-        tentativa = request.POST.get('tentativa') or ''
-        data_criacao = timezone.now()
-        
-        pergunta = Pergunta(titulo=titulo, detalhe=detalhe, 
-tentativa=tentativa, 	data_criacao=data_criacao, usuario=usuario)
-        pergunta.save()
+        dados = {
+            campo: (request.POST.get(campo) or '').strip()
+            for campo in ('titulo', 'detalhe', 'tentativa', 'segmento')
+        }
+        erros = {}
+
+        if not dados['titulo']:
+            erros['titulo'] = 'Informe o assunto da consulta.'
+        elif len(dados['titulo']) > 200:
+            erros['titulo'] = 'O assunto deve ter no máximo 200 caracteres.'
+
+        if not dados['detalhe']:
+            erros['detalhe'] = 'Descreva o cenário operacional.'
+
+        if dados['segmento'] and dados['segmento'] not in SEGMENTOS_COMUNIDADE:
+            erros['segmento'] = 'Selecione um segmento válido.'
+
+        if erros:
+            return self._render(request, dados, erros)
+
+        pergunta = Pergunta.objects.create(
+            titulo=dados['titulo'],
+            detalhe=dados['detalhe'],
+            tentativa=dados['tentativa'],
+            segmento=dados['segmento'],
+            data_criacao=timezone.now(),
+            usuario=request.user.username,
+        )
 
         return redirect(reverse('perguntas:detalhe', args=[pergunta.id]))
+
 
 class QuemSomosView(View):
     def get(self, request):
         return render(request, 'perguntas/quem_somos.html')
-    
-class InserirRespostaView(View):
+
+
+class InserirRespostaView(LoginCentralMixin, View):
     def get(self, request, pergunta_id):
-        try:
-            pergunta = Pergunta.objects.get(pk=pergunta_id)
-        except Pergunta.DoesNotExist:
-            raise Http404("Pergunta inexistente")
-        contexto = {'pergunta' : pergunta}
-        return render(request, 'perguntas/inserir_resposta.html', contexto)
+        get_object_or_404(Pergunta, pk=pergunta_id)
+        destino = reverse('perguntas:detalhe', args=[pergunta_id])
+        return redirect(f'{destino}#responder')
 
     def post(self, request, pergunta_id):
-        try:
-            pergunta = Pergunta.objects.get(pk=pergunta_id)
-        except Pergunta.DoesNotExist:
-            raise Http404("Pergunta inexistente")
+        pergunta = get_object_or_404(Pergunta, pk=pergunta_id)
+        texto = (request.POST.get('texto_resposta') or '').strip()
 
-        if request.user.is_authenticated:
-            usuario = request.user.username
-        else:
-            usuario = 'anônimo'
-        texto = request.POST.get('texto_resposta')
-        data_criacao = timezone.now()
-        
-        pergunta.resposta_set.create(texto=texto, data_criacao=data_criacao, usuario=usuario)
+        if not texto:
+            return render(
+                request,
+                'perguntas/detalhe.html',
+                _contexto_detalhe(
+                    request,
+                    pergunta,
+                    erro_resposta='Descreva a resposta técnica antes de enviar.',
+                ),
+                status=400,
+            )
 
-        return redirect(reverse('perguntas:detalhe', args=[pergunta.id]))
+        resposta = pergunta.resposta_set.create(
+            texto=texto,
+            data_criacao=timezone.now(),
+            usuario=request.user.username,
+        )
+
+        destino = reverse('perguntas:detalhe', args=[pergunta.id])
+        return redirect(f'{destino}#resposta-{resposta.id}')
+
+
 # Create your views here.
 def view_cadastro(request):
     campos = [

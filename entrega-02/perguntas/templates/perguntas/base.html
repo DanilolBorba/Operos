@@ -15,7 +15,7 @@
 
     <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=Syne:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="{% static 'css/estilo.css' %}?v=7">
+    <link rel="stylesheet" href="{% static 'css/estilo.css' %}?v=13">
 
     <link rel="icon" type="image/png" href="{% static 'imagens_gerais/favicon.png' %}">
 
@@ -69,6 +69,11 @@
 
                     <a href="{% url 'perguntas:index' %}#sobre-nos">
                         Sobre nós
+                    </a>
+
+                    <a href="{% url 'perguntas:comunidade' %}"
+                       {% if request.resolver_match.url_name in "comunidade,detalhe,inserir_pergunta,inserir_resposta" %}class="is-active" aria-current="page"{% endif %}>
+                        Central Técnica
                     </a>
 
                 </div>
@@ -263,7 +268,7 @@
         }
     </script>
 
-    <script src="{% static 'js/operos.js' %}?v=11" defer></script>
+    <script src="{% static 'js/operos.js' %}?v=15" defer></script>
 
 </body>
 </html>

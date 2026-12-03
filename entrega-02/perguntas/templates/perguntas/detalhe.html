@@ -1,26 +1,172 @@
 {% extends "perguntas/base.html" %}
 
-{% block content %}
-<h2>{{ pergunta.titulo }}</h2>
-<p><b>Descrição:</b> <br>{{ pergunta.detalhe }}</p>
-<p><b>Data:</b> {{ pergunta.data_criacao|date:"d/m/Y H:i" }}</p>
-<p><b>Autor:</b> {{ pergunta.usuario }}</p>
-{% block respostas %}
-<h3>Respostas</h3>
-<ul>
-{% for resposta in pergunta.resposta_set.all %}
-    <li>
-        {{ resposta.texto }} - <b>{{ resposta.votos }} votos</b>
-        <form action="{% url 'perguntas:voto' resposta.id %}" method="post">
-            {% csrf_token %}
-            <input type="submit" id="votar" value="Votar">
-        </form>
-    </li>
+{% block title %}{{ pergunta.titulo }} | Central Técnica Operos{% endblock %}
+{% block body_class %}site-page community-page{% endblock %}
+{% block main_class %}community-main{% endblock %}
 
-{% endfor %}
-</ul>
-<a href="{% url 'perguntas:inserir_resposta' pergunta.id %}">
-    <button name="nova_resposta">Nova resposta</button>
-</a>
-{% endblock %}
+{% block content %}
+
+<section class="community-page-header" id="topo">
+    <div class="community-page-header-inner">
+        <nav class="community-breadcrumb" aria-label="Você está em">
+            <a href="{% url 'perguntas:comunidade' %}">Central Técnica</a>
+            <i data-lucide="chevron-right"></i>
+            {% if pergunta.segmento %}
+                <a href="{% url 'perguntas:comunidade' %}?segmento={{ pergunta.segmento }}">{{ pergunta.segmento_info.nome }}</a>
+            {% else %}
+                <span>{{ pergunta.segmento_info.nome }}</span>
+            {% endif %}
+            <i data-lucide="chevron-right"></i>
+            <span>Consulta nº {{ pergunta.id }}</span>
+        </nav>
+
+        <div class="community-card-top">
+            <span class="community-tag community-tag-light">
+                <i data-lucide="{{ pergunta.segmento_info.icone }}"></i>
+                {{ pergunta.segmento_info.nome }}
+            </span>
+            {% if respostas %}
+                <span class="community-status community-status-done">Respondida</span>
+            {% else %}
+                <span class="community-status community-status-open">Em análise</span>
+            {% endif %}
+        </div>
+
+        <h1>{{ pergunta.titulo }}</h1>
+
+        <div class="community-card-meta community-card-meta-light">
+            <span><i data-lucide="user-round"></i>{{ pergunta.autor_nome }}{% if pergunta.autor_empresa %} · {{ pergunta.autor_empresa }}{% endif %}</span>
+            <span><i data-lucide="calendar"></i>Registrada em {{ pergunta.data_criacao|date:"d/m/Y \à\s H:i" }}</span>
+            <span><i data-lucide="message-square"></i>{{ respostas|length }} resposta{{ respostas|length|pluralize }} técnica{{ respostas|length|pluralize }}</span>
+        </div>
+    </div>
+</section>
+
+<section class="community-section community-detail">
+
+    <div class="community-detail-main">
+
+        <article class="community-panel">
+            <h2 class="community-panel-title"><i data-lucide="clipboard-list"></i>Cenário operacional</h2>
+            <div class="community-text">{{ pergunta.detalhe|linebreaks }}</div>
+
+            {% if pergunta.tentativa %}
+                <h2 class="community-panel-title"><i data-lucide="wrench"></i>Medidas já adotadas</h2>
+                <div class="community-text">{{ pergunta.tentativa|linebreaks }}</div>
+            {% endif %}
+        </article>
+
+        <div class="community-answers-heading">
+            <h2>Respostas técnicas</h2>
+            {% if respostas|length > 1 %}<span>Ordenadas por relevância</span>{% endif %}
+        </div>
+
+        <ul class="community-answers">
+            {% for resposta in respostas %}
+                <li class="community-answer {% if resposta.usuario in equipe %}community-answer-team{% endif %}" id="resposta-{{ resposta.id }}">
+                    <div class="community-answer-head">
+                        <span class="community-avatar">{{ resposta.autor_nome|slice:":1"|upper }}</span>
+                        <div>
+                            <strong>{{ resposta.autor_nome }}</strong>
+                            {% if resposta.usuario in equipe %}
+                                <span class="community-badge"><i data-lucide="badge-check"></i>Especialista Operos</span>
+                            {% elif resposta.autor_empresa %}
+                                <span class="community-answer-company">{{ resposta.autor_empresa }}</span>
+                            {% endif %}
+                            <time datetime="{{ resposta.data_criacao|date:'c' }}">{{ resposta.data_criacao|date:"d/m/Y" }}</time>
+                        </div>
+                    </div>
+
+                    <div class="community-text">{{ resposta.texto|linebreaks }}</div>
+
+                    <form class="community-useful" action="{% url 'perguntas:voto' resposta.id %}" method="post">
+                        {% csrf_token %}
+                        {% if resposta.id in respostas_uteis %}
+                            <button type="button" class="is-active" disabled>
+                                <i data-lucide="check"></i>
+                                Avaliada como relevante ({{ resposta.votos }})
+                            </button>
+                        {% else %}
+                            <button type="submit" name="votar">
+                                <i data-lucide="thumbs-up"></i>
+                                Resposta relevante ({{ resposta.votos }})
+                            </button>
+                        {% endif %}
+                    </form>
+                </li>
+            {% empty %}
+                <li class="community-empty community-empty-inline">
+                    <span class="community-channel-icon"><i data-lucide="clock"></i></span>
+                    <h3>Consulta em análise</h3>
+                    <p>Esta consulta ainda não recebeu respostas técnicas.</p>
+                </li>
+            {% endfor %}
+        </ul>
+
+        {% if user.is_authenticated %}
+            <form class="community-panel community-form" method="post"
+                  action="{% url 'perguntas:inserir_resposta' pergunta.id %}" id="responder">
+                {% csrf_token %}
+                <h2 class="community-panel-title"><i data-lucide="message-square-plus"></i>Responder consulta</h2>
+
+                {% if erro_resposta %}
+                    <p class="community-field-error" role="alert">{{ erro_resposta }}</p>
+                {% endif %}
+
+                <label class="visually-hidden" for="texto">Resposta técnica</label>
+                <textarea id="texto" name="texto_resposta" rows="6"
+                          placeholder="Descreva a solução adotada, os equipamentos envolvidos e os resultados obtidos."></textarea>
+
+                <div class="community-form-footer">
+                    <span>Resposta registrada em nome de <strong>{{ user.nome_exibicao|default:user.username }}</strong>{% if user.empresa %} · {{ user.empresa }}{% endif %}</span>
+                    <button class="button-primary" type="submit" name="salvar_resposta">Enviar resposta</button>
+                </div>
+            </form>
+        {% else %}
+            <div class="community-panel community-login-required" id="responder">
+                <h2 class="community-panel-title"><i data-lucide="lock"></i>Responder consulta</h2>
+                <p>Para responder ou avaliar respostas, acesse sua conta Operos.</p>
+                <div class="community-form-footer">
+                    <a href="{% url 'perguntas:cadastro' %}" data-page-transition>Criar conta</a>
+                    <a class="button-primary" href="{% url 'perguntas:login' %}?next={{ request.path|urlencode }}" data-page-transition>Entrar</a>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+
+    <aside class="community-sidebar">
+        {% if solucoes %}
+            <div class="community-panel">
+                <span class="about-eyebrow about-eyebrow-blue">SOLUÇÕES OPEROS</span>
+                <h2 class="community-side-title">{{ pergunta.segmento_info.nome }}</h2>
+                <ul class="community-solutions">
+                    {% for solucao in solucoes %}
+                        <li>
+                            <strong>{{ solucao.nome }}</strong>
+                            <span>{{ solucao.descricao }}</span>
+                        </li>
+                    {% endfor %}
+                </ul>
+                <a class="community-link" href="{% url 'app_operos:index' %}">
+                    Consultar catálogo completo <i data-lucide="arrow-right"></i>
+                </a>
+            </div>
+        {% endif %}
+
+        <div class="community-panel community-panel-dark">
+            <span class="community-channel-icon"><i data-lucide="bot"></i></span>
+            <h2 class="community-side-title">Atendimento imediato</h2>
+            <p>O Assistente Operos esclarece termos e tecnologias mencionados nesta consulta.</p>
+            <button class="community-ghost-button" type="button" data-open-chat>Abrir assistente</button>
+        </div>
+
+        <a class="community-back" href="{% url 'perguntas:comunidade' %}">
+            <i data-lucide="arrow-left"></i> Voltar para a Central Técnica
+        </a>
+    </aside>
+
+</section>
+
+{% include "perguntas/_rodape.html" %}
+
 {% endblock %}

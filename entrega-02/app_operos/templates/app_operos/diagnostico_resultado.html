@@ -1,0 +1,154 @@
+{% extends "perguntas/base.html" %}
+
+{% block title %}Resultado do diagnóstico | Operos{% endblock %}
+{% block body_class %}site-page diagnostic-page{% endblock %}
+{% block main_class %}diagnostic-main{% endblock %}
+
+{% block content %}
+
+<section class="diag-wrap diag-wrap-wide" id="topo">
+
+    <header class="diag-intro">
+        <span class="about-eyebrow">RESULTADO DO DIAGNÓSTICO</span>
+        <h1>Solução recomendada para sua operação</h1>
+        <p>A recomendação considera todas as respostas informadas, e não apenas o segmento da empresa.</p>
+    </header>
+
+    <div class="diag-result">
+
+        <div class="diag-result-main">
+
+            <article class="diag-card diag-main-card">
+                <span class="diag-kicker">RECOMENDAÇÃO PRINCIPAL</span>
+                <h2>{{ principal.solucao.nome }}</h2>
+                <p class="diag-description">{{ principal.solucao.descricao }}</p>
+
+                <div class="diag-meter" style="--aderencia: {{ principal.aderencia }}%">
+                    <div class="diag-meter-label">
+                        <strong>{{ principal.aderencia }}%</strong>
+                        <span>{{ principal.nivel }}</span>
+                    </div>
+                    <div class="diag-meter-track"><span></span></div>
+                </div>
+
+                {% if principal.motivos %}
+                    <h3 class="diag-subtitle">Por que esta solução</h3>
+                    <ul class="diag-reasons">
+                        {% for motivo in principal.motivos %}
+                            <li><i data-lucide="check"></i>{{ motivo }}</li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+
+                <div class="diag-columns">
+                    <div>
+                        <h3 class="diag-subtitle">Funcionalidades</h3>
+                        <ul class="diag-list">
+                            {% for item in principal.solucao.funcionalidades %}<li>{{ item }}</li>{% endfor %}
+                        </ul>
+                    </div>
+                    <div>
+                        <h3 class="diag-subtitle">Benefícios</h3>
+                        <ul class="diag-list">
+                            {% for item in principal.solucao.beneficios %}<li>{{ item }}</li>{% endfor %}
+                        </ul>
+                    </div>
+                </div>
+
+                {% if user.is_authenticated %}
+                    <form class="diag-request" method="post" action="{% url 'app_operos:solicitar_servico' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="servico" value="{{ principal.solucao.nome }}">
+                        <input type="hidden" name="porte_empresa" value="{{ porte }}">
+                        <label for="descricao-principal">Descrição da solicitação</label>
+                        <textarea id="descricao-principal" name="descricao" rows="6">{{ resumo }}</textarea>
+                        <button class="diag-button-primary" type="submit">
+                            Solicitar proposta <i data-lucide="send"></i>
+                        </button>
+                    </form>
+                {% else %}
+                    <div class="diag-request diag-request-login">
+                        <p>Acesse sua conta para solicitar uma proposta com base neste diagnóstico.</p>
+                        <div>
+                            <a class="diag-button-secondary" href="{% url 'perguntas:cadastro' %}">Criar conta</a>
+                            <a class="diag-button-primary" href="{% url 'perguntas:login' %}?next={{ request.path|urlencode }}">Entrar</a>
+                        </div>
+                    </div>
+                {% endif %}
+            </article>
+
+            {% if alternativas %}
+                <h2 class="diag-section-title">Alternativas complementares</h2>
+                <div class="diag-alternatives">
+                    {% for item in alternativas %}
+                        <article class="diag-card diag-alt-card">
+                            <h3>{{ item.solucao.nome }}</h3>
+                            <p class="diag-description">{{ item.solucao.descricao }}</p>
+
+                            <div class="diag-meter diag-meter-small" style="--aderencia: {{ item.aderencia }}%">
+                                <div class="diag-meter-label">
+                                    <strong>{{ item.aderencia }}%</strong>
+                                    <span>{{ item.nivel }}</span>
+                                </div>
+                                <div class="diag-meter-track"><span></span></div>
+                            </div>
+
+                            {% if item.motivos %}
+                                <ul class="diag-reasons">
+                                    {% for motivo in item.motivos|slice:":2" %}
+                                        <li><i data-lucide="check"></i>{{ motivo }}</li>
+                                    {% endfor %}
+                                </ul>
+                            {% endif %}
+
+                            {% if user.is_authenticated %}
+                                <form method="post" action="{% url 'app_operos:solicitar_servico' %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="servico" value="{{ item.solucao.nome }}">
+                                    <input type="hidden" name="porte_empresa" value="{{ porte }}">
+                                    <input type="hidden" name="descricao" value="{{ resumo }}">
+                                    <button class="diag-button-secondary" type="submit">Solicitar esta solução</button>
+                                </form>
+                            {% endif %}
+                        </article>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </div>
+
+        <aside class="diag-sidebar">
+            <div class="diag-card diag-side-card">
+                <span class="diag-kicker">PERFIL INFORMADO</span>
+                <dl class="diag-profile">
+                    {% for rotulo, valor in perfil %}
+                        <div>
+                            <dt>{{ rotulo }}</dt>
+                            <dd>{{ valor }}</dd>
+                        </div>
+                    {% endfor %}
+                </dl>
+                <span class="diag-profile-label">Monitoramento</span>
+                <div class="diag-tags">
+                    {% for item in monitorar %}<span>{{ item }}</span>{% endfor %}
+                </div>
+            </div>
+
+            <div class="diag-card diag-side-card">
+                <span class="diag-kicker">PRÓXIMOS PASSOS</span>
+                <ul class="diag-steps-list">
+                    {% if proximo_passo %}<li><i data-lucide="flag"></i>{{ proximo_passo }}</li>{% endif %}
+                    {% if escopo %}<li><i data-lucide="layers"></i>{{ escopo }}</li>{% endif %}
+                    <li><i data-lucide="headset"></i>A equipe Operos valida o diagnóstico e detalha a proposta após a solicitação.</li>
+                </ul>
+            </div>
+
+            <a class="diag-redo" href="{% url 'app_operos:diagnostico' %}">
+                <i data-lucide="rotate-ccw"></i> Revisar respostas
+            </a>
+        </aside>
+
+    </div>
+
+</section>
+
+{% endblock %}

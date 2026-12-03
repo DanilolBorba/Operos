@@ -4,39 +4,6 @@ from django.utils import timezone
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 
-class Pergunta(models.Model):
-    titulo = models.CharField(max_length=200)
-    detalhe = models.TextField()
-    tentativa = models.TextField()
-    data_criacao = models.DateTimeField("Criado em ")
-    usuario = models.CharField(max_length=200, null=False, default="anônimo")
-
-    def __str__(self):
-        return "[" + str(self.id) + "] " + self.titulo
-    
-    def foi_publicado_recentemente(self):
-        return self.data_criacao >= timezone.now() - datetime.timedelta(days=1)
-
-    def string_detalhada(self):
-        return "id: " + str(self.id) + "; titulo: " + self.titulo + "; detalhe: " + self.detalhe + "; tentativa: " + self.tentativa + "; data criação: " + str(self.data_criacao) + "; usuario: " + self.usuario
-
-
-class Resposta(models.Model):
-    pergunta = models.ForeignKey(Pergunta, on_delete=models.CASCADE)
-    texto = models.TextField()
-    votos = models.IntegerField(default=0)
-    data_criacao = models.DateTimeField("Criado em ")
-    usuario = models.CharField(max_length=200, default="anônimo")
-
-
-    def __str__(self):
-        return "[" + str(self.id) + "] " + self.texto
-    
-    def foi_publicado_recentemente(self):
-        return self.data_criacao >= timezone.now() - datetime.timedelta(days=1)
-# Create your models here.
-
-
 ESTADO_ESCOLHA = [
     ('AC', 'Acre'), ('AL', 'Alagoas'), ('AP', 'Amapá'), ('AM', 'Amazonas'),
     ('BA', 'Bahia'), ('CE', 'Ceará'), ('DF', 'Distrito Federal'), ('ES', 'Espírito Santo'),
@@ -66,6 +33,61 @@ AREA_ATUACAO_ESCOLHA = [
     ('edificios_inteligentes', 'Edifícios inteligentes (monitoramento de ambientes e sistemas prediais)'),
     ('agronegocio', 'Agronegócio (monitoramento de condições ambientais e operacionais)'),
 ]
+
+# rótulos curtos e ícones (lucide) usados nas páginas da Comunidade
+SEGMENTOS_COMUNIDADE = {
+    'cadeia_fria': {'nome': 'Cadeia fria', 'icone': 'snowflake'},
+    'industria': {'nome': 'Indústria 4.0', 'icone': 'factory'},
+    'utilities': {'nome': 'Utilities', 'icone': 'zap'},
+    'cidades_inteligentes': {'nome': 'Cidades inteligentes', 'icone': 'building-2'},
+    'edificios_inteligentes': {'nome': 'Edifícios inteligentes', 'icone': 'building'},
+    'agronegocio': {'nome': 'Agronegócio', 'icone': 'sprout'},
+}
+SEGMENTO_GERAL = {'nome': 'Geral', 'icone': 'radio-tower'}
+
+
+class Pergunta(models.Model):
+    titulo = models.CharField(max_length=200)
+    detalhe = models.TextField()
+    tentativa = models.TextField()
+    data_criacao = models.DateTimeField("Criado em ")
+    usuario = models.CharField(max_length=200, null=False, default="anônimo")
+    segmento = models.CharField(
+        max_length=100,
+        choices=AREA_ATUACAO_ESCOLHA,
+        blank=True,
+        default='',
+    )
+
+    def __str__(self):
+        return "[" + str(self.id) + "] " + self.titulo
+    
+    def foi_publicado_recentemente(self):
+        return self.data_criacao >= timezone.now() - datetime.timedelta(days=1)
+
+    @property
+    def segmento_info(self):
+        return SEGMENTOS_COMUNIDADE.get(self.segmento, SEGMENTO_GERAL)
+
+    def string_detalhada(self):
+        return "id: " + str(self.id) + "; titulo: " + self.titulo + "; detalhe: " + self.detalhe + "; tentativa: " + self.tentativa + "; data criação: " + str(self.data_criacao) + "; usuario: " + self.usuario
+
+
+class Resposta(models.Model):
+    pergunta = models.ForeignKey(Pergunta, on_delete=models.CASCADE)
+    texto = models.TextField()
+    votos = models.IntegerField(default=0)
+    data_criacao = models.DateTimeField("Criado em ")
+    usuario = models.CharField(max_length=200, default="anônimo")
+
+
+    def __str__(self):
+        return "[" + str(self.id) + "] " + self.texto
+    
+    def foi_publicado_recentemente(self):
+        return self.data_criacao >= timezone.now() - datetime.timedelta(days=1)
+# Create your models here.
+
 
 class UsuarioPersonalizado(AbstractUser):
     nome_completo = models.CharField(max_length=32, blank=True, null=True)

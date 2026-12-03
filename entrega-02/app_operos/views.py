@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import HttpResponse
 from .models import Solicitacao
+from . import diagnostico as diag
 
 
 
@@ -330,17 +331,11 @@ def solicitar_servico(request):
     descricao = request.POST.get('descricao', '').strip()
     porte = request.POST.get('porte_empresa', '').strip()
 
-    area = (
-        getattr(request.user, 'area_atuacao', '') or ''
-    ).strip().lower()
-
-    solucoes = (
-        SOLUCOES_IOT.get(area)
-        or SOLUCOES_IOT['geral']
-    )
-
+    # qualquer solução do catálogo pode ser solicitada
+    # (o Diagnóstico IoT pode indicar soluções de outros segmentos)
     nomes_validos = [
         solucao['nome']
+        for solucoes in SOLUCOES_IOT.values()
         for solucao in solucoes
     ]
 
@@ -376,4 +371,70 @@ def solicitar_servico(request):
         {'solicitacao': solicitacao}
     )
 
-# Create your views here.
+
+# ==========================================
+# DIAGNÓSTICO IoT
+# ==========================================
+
+def diagnostico(request):
+    respostas = request.session.get('diagnostico') or {}
+    erros = {}
+
+    if request.method == 'POST':
+        respostas, erros = diag.ler_respostas(request.POST)
+
+        if not erros:
+            request.session['diagnostico'] = respostas
+            return redirect('app_operos:diagnostico_resultado')
+
+    elif not respostas:
+        # sugere o que já se sabe pelo cadastro
+        area = getattr(request.user, 'area_atuacao', '') or ''
+        respostas = {'segmento': area} if area else {}
+
+    perguntas = []
+    for pergunta in diag.PERGUNTAS:
+        valor = respostas.get(pergunta['chave'])
+        selecionados = valor if isinstance(valor, list) else [valor]
+        perguntas.append({
+            **pergunta,
+            'selecionados': selecionados,
+            'erro': erros.get(pergunta['chave']),
+        })
+
+    return render(request, 'app_operos/diagnostico.html', {
+        'perguntas': perguntas,
+        'observacoes': respostas.get('observacoes', ''),
+        'tem_erros': bool(erros),
+    }, status=400 if erros else 200)
+
+
+def diagnostico_resultado(request):
+    respostas = request.session.get('diagnostico')
+
+    if not respostas:
+        return redirect('app_operos:diagnostico')
+
+    ranking = diag.analisar(respostas, SOLUCOES_IOT)
+
+    perfil = [
+        ('Segmento', diag.rotulo('segmento', respostas['segmento'])),
+        ('Ambiente', diag.rotulo('ambiente', respostas['ambiente'])),
+        ('Objetivo', diag.rotulo('objetivo', respostas['objetivo'])),
+        ('Tempo de resposta', diag.rotulo('resposta', respostas['resposta'])),
+        ('Situação atual', diag.rotulo('situacao', respostas['situacao'])),
+        ('Porte', diag.rotulo('porte', respostas['porte'])),
+    ]
+
+    return render(request, 'app_operos/diagnostico_resultado.html', {
+        'principal': ranking[0],
+        'alternativas': ranking[1:3],
+        'perfil': perfil,
+        'monitorar': [
+            diag.rotulo('monitorar', v) for v in respostas['monitorar']
+        ],
+        'porte': respostas['porte'],
+        'resumo': diag.resumo_texto(respostas),
+        'proximo_passo': diag.PROXIMOS_PASSOS.get(respostas['situacao']),
+        'escopo': diag.ESCOPO_POR_PORTE.get(respostas['porte']),
+    })

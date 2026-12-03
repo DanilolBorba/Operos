@@ -1,31 +1,97 @@
 {% extends "perguntas/base.html" %}
 
+{% block title %}Registrar consulta | Central Técnica Operos{% endblock %}
+{% block body_class %}site-page community-page{% endblock %}
+{% block main_class %}community-main{% endblock %}
+
 {% block content %}
-<form name = "form" method="post">
-    {% csrf_token %}
-    <p><label for="titulo">O que você quer nos falar?</label><br>
-        <input type="text" name="titulo" id="titulo" size="50" maxlength="200">
-    </p>
-    <p><label for="detalhe">Detalhe sua situação:<br />
-            <textarea rows="6" cols="50" id="detalhe" name="detalhe"></textarea>
-    </p>
 
-    <input type="submit" name="botao_inserir_pergunta" value="Salvar" />
+<section class="community-page-header" id="topo">
+    <div class="community-page-header-inner">
+        <nav class="community-breadcrumb" aria-label="Você está em">
+            <a href="{% url 'perguntas:comunidade' %}">Central Técnica</a>
+            <i data-lucide="chevron-right"></i>
+            <span>Nova consulta</span>
+        </nav>
 
-</form>
+        <h1>Registrar consulta técnica</h1>
+        <p>Descreva o cenário da sua operação com o maior nível de detalhe possível. Consultas completas recebem orientações mais precisas.</p>
+    </div>
+</section>
 
-{% if perguntas %}
-    <h2>Últimas perguntas</h2>
-    <ul>
-    {% for pergunta in perguntas %}
-        <li>
-            <a href="{% url 'perguntas:detalhe' pergunta.id %}">
-                {{ pergunta.titulo }}
-            </a>
-        </li>
-    {% endfor %}
-    </ul>
-{% else %}
-    <p>Nenhuma pergunta disponível.</p>
-{% endif %}
+<section class="community-section community-detail">
+
+    <form class="community-panel community-form community-detail-main" name="form" method="post" novalidate data-page-transition>
+        {% csrf_token %}
+
+        <div class="community-field">
+            <label for="titulo">Assunto da consulta</label>
+            <input type="text" name="titulo" id="titulo" maxlength="200"
+                   value="{{ dados.titulo }}"
+                   placeholder="Ex.: Perda de conexão dos sensores da câmara fria no período noturno"
+                   {% if erros.titulo %}aria-invalid="true" aria-describedby="erro-titulo"{% endif %}>
+            {% if erros.titulo %}<span class="community-field-error" id="erro-titulo">{{ erros.titulo }}</span>{% endif %}
+        </div>
+
+        <fieldset class="community-field">
+            <legend>Segmento</legend>
+            <div class="community-segment-picker">
+                {% for seg in segmentos %}
+                    <label class="community-segment-option">
+                        <input type="radio" name="segmento" value="{{ seg.valor }}" {% if dados.segmento == seg.valor %}checked{% endif %}>
+                        <span><i data-lucide="{{ seg.icone }}"></i>{{ seg.nome }}</span>
+                    </label>
+                {% endfor %}
+                <label class="community-segment-option">
+                    <input type="radio" name="segmento" value="" {% if not dados.segmento %}checked{% endif %}>
+                    <span><i data-lucide="radio-tower"></i>Outros segmentos</span>
+                </label>
+            </div>
+            {% if erros.segmento %}<span class="community-field-error">{{ erros.segmento }}</span>{% endif %}
+        </fieldset>
+
+        <div class="community-field">
+            <label for="detalhe">Descrição do cenário operacional</label>
+            <textarea rows="6" id="detalhe" name="detalhe"
+                      placeholder="Informe o local, os equipamentos e sensores envolvidos, as variáveis monitoradas e o impacto observado na operação."
+                      {% if erros.detalhe %}aria-invalid="true" aria-describedby="erro-detalhe"{% endif %}>{{ dados.detalhe }}</textarea>
+            {% if erros.detalhe %}<span class="community-field-error" id="erro-detalhe">{{ erros.detalhe }}</span>{% endif %}
+        </div>
+
+        <div class="community-field">
+            <label for="tentativa">Medidas já adotadas <small>(opcional)</small></label>
+            <textarea rows="4" id="tentativa" name="tentativa"
+                      placeholder="Ajustes, soluções ou fornecedores já avaliados e os resultados obtidos.">{{ dados.tentativa }}</textarea>
+        </div>
+
+        <div class="community-form-footer">
+            <span>Consulta registrada em nome de <strong>{{ user.nome_exibicao|default:user.username }}</strong>{% if user.empresa %} · {{ user.empresa }}{% endif %}</span>
+            <button class="button-primary" type="submit" name="botao_inserir_pergunta">Registrar consulta</button>
+        </div>
+    </form>
+
+    <aside class="community-sidebar">
+        <div class="community-panel">
+            <span class="about-eyebrow about-eyebrow-blue">ORIENTAÇÕES</span>
+            <h2 class="community-side-title">Informações recomendadas</h2>
+            <ul class="community-tips">
+                <li><i data-lucide="map-pin"></i><span><strong>Contexto:</strong> ambiente e porte da operação.</span></li>
+                <li><i data-lucide="cpu"></i><span><strong>Equipamentos:</strong> sensores, gateways e sistemas em uso.</span></li>
+                <li><i data-lucide="activity"></i><span><strong>Ocorrência:</strong> comportamento observado e frequência.</span></li>
+                <li><i data-lucide="wrench"></i><span><strong>Medidas adotadas:</strong> ações já realizadas e seus resultados.</span></li>
+            </ul>
+        </div>
+
+        <div class="community-panel community-panel-dark">
+            <span class="community-channel-icon"><i data-lucide="bot"></i></span>
+            <h2 class="community-side-title">Dúvidas conceituais</h2>
+            <p>Para questões gerais, como o funcionamento de um gateway ou de um protocolo, o Assistente Operos oferece atendimento imediato.</p>
+            <button class="community-ghost-button" type="button" data-open-chat>Abrir assistente</button>
+        </div>
+    </aside>
+
+</section>
+
+{% include "perguntas/_rodape.html" %}
+
 {% endblock %}

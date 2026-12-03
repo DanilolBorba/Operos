@@ -79,9 +79,16 @@ class BaseTestCase(StaticLiveServerTestCase):
     def fazer_login_pelo_navegador(self, username, senha="SenhaForte#2026"):  
         self.abrir_pagina("/login/")  
         self.wait.until(EC.presence_of_element_located((By.NAME, "username"))).send_keys(username)  
-        self.driver.find_element(By.NAME, "password").send_keys(senha)  
-        self.driver.find_element(By.CSS_SELECTOR, "form.auth-form button[type='submit']").click()  
-        self.wait.until(EC.url_to_be(self.live_server_url + "/"))  
+        self.driver.find_element(By.NAME, "password").send_keys(senha)
+        # o botão pode ficar fora da área visível no Chrome headless enquanto o card anima:
+        # rola até ele e espera ficar clicável (mesmo padrão do teste de solicitação)
+        botao = self.driver.find_element(By.CSS_SELECTOR, "form.auth-form button[type='submit']")
+        self.driver.execute_script(
+            "arguments[0].scrollIntoView({behavior: 'instant', block: 'center'});",
+            botao
+        )
+        self.wait.until(EC.element_to_be_clickable(botao)).click()
+        self.wait.until(EC.url_to_be(self.live_server_url + "/"))
 
     
     
