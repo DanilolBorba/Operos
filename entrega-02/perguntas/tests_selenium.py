@@ -16,7 +16,8 @@ import time
 
 from perguntas.models import UsuarioPersonalizado, Pergunta, VisualizacaoVideo  
 from app_operos.models import Solicitacao  
-
+import os
+from unittest.mock import patch
 
 class BaseTestCase(StaticLiveServerTestCase):
     """
@@ -589,3 +590,208 @@ class teste7_visualizacoesVideo(BaseTestCase):
         )
 
         self.assertEqual(VisualizacaoVideo.objects.count(), 0)
+
+
+
+class teste8_assistenteVirtual(BaseTestCase):
+
+    def setUp(self):
+        super().setUp()
+        self.abrir_pagina("/")
+        self.driver.execute_script(
+            "sessionStorage.removeItem('operos_chat_history_v1');"
+        )
+        self.abrir_pagina("/")
+
+    def abrir_chat(self):
+        self.wait.until(
+            EC.element_to_be_clickable((
+                By.CSS_SELECTOR, "[data-chat-toggle]"
+            ))
+        ).click()
+
+        painel = self.driver.find_element(
+            By.CSS_SELECTOR, "[data-chat-panel]"
+        )
+
+        self.wait.until(lambda navegador: painel.is_displayed())
+
+        return painel
+
+    def enviar_pergunta(self, pergunta):
+        campo = self.driver.find_element(
+            By.CSS_SELECTOR, "[data-chat-input]"
+        )
+
+        campo.send_keys(pergunta)
+
+        self.driver.find_element(
+            By.CSS_SELECTOR, "[data-chat-send]"
+        ).click()
+
+    def configurar_resposta_mock(self, groq_mock, resposta):
+        cliente = groq_mock.return_value
+
+        cliente.chat.completions.create.return_value.choices = [
+            type("Resposta", (), {
+                "message": type("Mensagem", (), {
+                    "content": resposta
+                })()
+            })()
+        ]
+
+        return cliente
+
+    def esperar_resposta(self, texto):
+        self.wait.until(
+            lambda navegador: any(
+                texto in mensagem.text
+                for mensagem in navegador.find_elements(
+                    By.CSS_SELECTOR,
+                    ".operos-chat-message-assistant"
+                )
+            )
+        )
+
+    def teste8_abrir_assistente(self):
+        painel = self.abrir_chat()
+
+        self.assertTrue(painel.is_displayed())
+
+        mensagem = painel.find_element(
+            By.CSS_SELECTOR,
+            ".operos-chat-message-assistant"
+        )
+
+        self.assertIn(
+            "Olá! Sou o assistente virtual do Operos",
+            mensagem.text
+        )
+
+        campo = painel.find_element(
+            By.CSS_SELECTOR, "[data-chat-input]"
+        )
+
+        self.assertTrue(campo.is_displayed())
+
+    def teste8_enviar_pergunta(self):
+        self.abrir_chat()
+
+        with patch.dict(os.environ, {"GROQ_API_KEY": "chave_teste"}):
+            with patch("groq.Groq") as groq_mock:
+                cliente = self.configurar_resposta_mock(
+                    groq_mock,
+                    "IoT conecta dispositivos à internet."
+                )
+
+                self.enviar_pergunta("O que é IoT?")
+
+                self.esperar_resposta(
+                    "IoT conecta dispositivos à internet."
+                )
+
+                mensagens_usuario = self.driver.find_elements(
+                    By.CSS_SELECTOR,
+                    ".operos-chat-message-user"
+                )
+
+                self.assertIn(
+                    "O que é IoT?",
+                    mensagens_usuario[-1].text
+                )
+
+                self.assertTrue(
+                    cliente.chat.completions.create.called
+                )
+
+    def teste8_mensagem_vazia(self):
+        self.abrir_chat()
+
+        self.driver.find_element(
+            By.CSS_SELECTOR, "[data-chat-send]"
+        ).click()
+
+        mensagens_usuario = self.driver.find_elements(
+            By.CSS_SELECTOR,
+            ".operos-chat-message-user"
+        )
+
+        self.assertEqual(len(mensagens_usuario), 0)
+
+        self.assertTrue(
+            self.driver.find_element(
+                By.CSS_SELECTOR, "[data-chat-input]"
+            ).is_enabled()
+        )
+
+    def teste8_limpar_conversa(self):
+        self.abrir_chat()
+
+        with patch.dict(os.environ, {"GROQ_API_KEY": "chave_teste"}):
+            with patch("groq.Groq") as groq_mock:
+                self.configurar_resposta_mock(
+                    groq_mock,
+                    "Resposta de teste do assistente."
+                )
+
+                self.enviar_pergunta("O que é IoT?")
+
+                self.esperar_resposta(
+                    "Resposta de teste do assistente."
+                )
+
+        self.driver.find_element(
+            By.CSS_SELECTOR, "[data-chat-clear]"
+        ).click()
+
+        mensagens = self.driver.find_elements(
+            By.CSS_SELECTOR,
+            ".operos-chat-message"
+        )
+
+        self.assertEqual(len(mensagens), 1)
+
+        self.assertIn(
+            "Olá! Sou o assistente virtual do Operos",
+            mensagens[0].text
+        )
+
+        self.assertEqual(
+            self.driver.execute_script(
+                "return JSON.parse(sessionStorage.getItem("
+                "'operos_chat_history_v1'));"
+            ),
+            []
+        )
+
+    def teste8_falha_na_inteligencia_artificial(self):
+        self.abrir_chat()
+
+        with patch.dict(os.environ, {"GROQ_API_KEY": "chave_teste"}):
+            with patch("groq.Groq") as groq_mock:
+                cliente = groq_mock.return_value
+
+                cliente.chat.completions.create.side_effect = (
+                    RuntimeError("Falha simulada na Groq")
+                )
+
+                self.enviar_pergunta("O que é IoT?")
+
+                self.wait.until(
+                    EC.text_to_be_present_in_element((
+                        By.CSS_SELECTOR,
+                        ".operos-chat-message-error"
+                    ), "Não consegui gerar uma resposta agora.")
+                )
+
+        campo = self.driver.find_element(
+            By.CSS_SELECTOR, "[data-chat-input]"
+        )
+
+        self.assertTrue(campo.is_enabled())
+
+        painel = self.driver.find_element(
+            By.CSS_SELECTOR, "[data-chat-panel]"
+        )
+
+        self.assertTrue(painel.is_displayed())
